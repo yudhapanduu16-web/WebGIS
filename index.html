@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Amsterdam WebGIS — Yudha</title>
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+  <style>
+    :root {
+      --bg:#0b0f18; --panel:#131929; --panel2:#1a2236; --border:#263047;
+      --text:#dde6f0; --muted:#7a8fa8;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+    /* HEADER */
+    header{display:flex;align-items:center;justify-content:space-between;padding:0 18px;height:50px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;z-index:1000}
+    .hdr-left{display:flex;align-items:center;gap:10px}
+    .logo{width:26px;height:26px;background:linear-gradient(135deg,#f97316,#ef4444);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px}
+    header h1{font-family:'Space Mono',monospace;font-size:13px;letter-spacing:.06em}
+    header h1 span{color:#f97316}
+    .chips{display:flex;gap:7px}
+    .chip{display:flex;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--border);border-radius:20px;padding:3px 10px;font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;white-space:nowrap}
+    .chip strong{color:var(--text)}
+    .cdot{width:6px;height:6px;border-radius:50%}
+
+    /* LAYOUT */
+    .main{display:flex;flex:1;overflow:hidden}
+
+    /* SIDEBAR */
+    #sidebar{width:270px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow:hidden;transition:width .28s ease}
+    #sidebar.collapsed{width:0}
+    .sb-scroll{flex:1;overflow-y:auto;overflow-x:hidden}
+    ::-webkit-scrollbar{width:3px}
+    ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+    /* SECTION */
+    .sec{padding:10px 14px;border-bottom:1px solid var(--border)}
+    .sec-title{font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+
+    /* GROUP */
+    .grp-hdr{display:flex;align-items:center;gap:6px;padding:5px 0 3px;cursor:pointer;user-select:none}
+    .grp-hdr:hover .grp-lbl{color:var(--text)}
+    .grp-lbl{font-size:11px;font-weight:600;color:var(--muted);flex:1;transition:color .15s}
+    .grp-caret{font-size:9px;color:var(--muted);transition:transform .2s}
+    .grp-caret.open{transform:rotate(90deg)}
+    .sublayers{overflow:hidden;max-height:0;transition:max-height .25s ease}
+    .sublayers.open{max-height:800px}
+
+    /* LAYER ROW */
+    .lrow{display:flex;align-items:center;padding:4px 0 4px 14px;cursor:pointer;border-radius:5px;transition:background .12s;gap:7px}
+    .lrow:hover{background:var(--panel2)}
+    .swatch{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+    .lname{flex:1;font-size:12px;color:var(--text)}
+    .lcnt{font-size:10px;color:var(--muted);font-family:'Space Mono',monospace}
+
+    /* TOGGLE */
+    .tog{position:relative;width:30px;height:16px;flex-shrink:0}
+    .tog input{opacity:0;width:0;height:0}
+    .tsl{position:absolute;inset:0;background:var(--border);border-radius:16px;transition:background .2s;cursor:pointer}
+    .tsl::before{content:'';position:absolute;width:10px;height:10px;left:3px;top:3px;background:var(--muted);border-radius:50%;transition:transform .2s,background .2s}
+    .tog input:checked+.tsl{background:var(--ac,#f97316)}
+    .tog input:checked+.tsl::before{transform:translateX(14px);background:#fff}
+
+    /* SEARCH */
+    .sw{position:relative}
+    .sw input{width:100%;background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:7px 30px 7px 10px;font-size:12px;color:var(--text);font-family:'DM Sans',sans-serif;outline:none;transition:border-color .15s}
+    .sw input:focus{border-color:#f97316}
+    .sw input::placeholder{color:var(--muted)}
+    .si{position:absolute;right:9px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+    #sr{max-height:150px;overflow-y:auto;margin-top:5px}
+    .sri{display:flex;align-items:center;gap:6px;padding:5px 6px;font-size:11px;color:var(--muted);cursor:pointer;border-radius:4px;transition:background .1s}
+    .sri:hover{background:var(--panel2);color:var(--text)}
+    .stag{font-size:9px;background:var(--border);padding:1px 4px;border-radius:3px;font-family:'Space Mono',monospace}
+
+    /* BASEMAP */
+    .bm-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    .bm-btn{background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:7px 6px;cursor:pointer;text-align:center;font-size:11px;color:var(--muted);transition:all .15s;font-family:'DM Sans',sans-serif}
+    .bm-btn:hover{border-color:#f97316;color:var(--text)}
+    .bm-btn.active{border-color:#f97316;color:#f97316;background:rgba(249,115,22,.08)}
+    .bm-icon{font-size:16px;display:block;margin-bottom:2px}
+
+    /* INFO */
+    #info-panel{padding:12px 14px;border-top:1px solid var(--border);min-height:110px}
+    .info-title{font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+    .irow{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border);font-size:11px}
+    .irow:last-child{border-bottom:none}
+    .ikey{color:var(--muted)}
+    .ival{color:var(--text);font-weight:500;max-width:55%;text-align:right;word-break:break-all}
+    .iempty{font-size:11px;color:var(--muted);text-align:center;padding:14px 0;line-height:1.7}
+
+    /* MAP */
+    #map{flex:1;position:relative}
+    #sb-toggle{position:absolute;left:10px;top:10px;z-index:500;background:var(--panel);border:1px solid var(--border);color:var(--text);width:32px;height:32px;border-radius:6px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px}
+    #sb-toggle:hover{background:var(--panel2)}
+    #coords{position:absolute;bottom:22px;right:10px;background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:4px 9px;font-family:'Space Mono',monospace;font-size:9px;color:var(--muted);z-index:500;pointer-events:none}
+
+    /* LOADING */
+    #loading{position:absolute;inset:0;background:rgba(11,15,24,.93);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;gap:12px}
+    .spin{width:36px;height:36px;border:3px solid var(--border);border-top-color:#f97316;border-radius:50%;animation:spin .7s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .ltitle{font-family:'Space Mono',monospace;font-size:12px;color:var(--text)}
+    .lsub{font-size:11px;color:var(--muted)}
+    .prog{width:180px;height:2px;background:var(--border);border-radius:2px;overflow:hidden}
+    .prog-fill{height:100%;background:#f97316;border-radius:2px;width:0;transition:width .3s}
+
+    /* POPUP */
+    .leaflet-popup-content-wrapper{background:var(--panel)!important;border:1px solid var(--border)!important;border-radius:8px!important;box-shadow:0 8px 24px rgba(0,0,0,.6)!important;color:var(--text)!important}
+    .leaflet-popup-tip{background:var(--panel)!important}
+    .leaflet-popup-content{margin:10px 12px!important;font-family:'DM Sans',sans-serif!important;min-width:160px}
+    .pcat{display:inline-block;font-size:9px;padding:1px 6px;border-radius:3px;font-family:'Space Mono',monospace;margin-bottom:5px;letter-spacing:.05em}
+    .pname{font-weight:600;font-size:13px;margin-bottom:7px}
+    .prow{display:flex;gap:6px;font-size:11px;margin-bottom:3px}
+    .pkey{color:var(--muted);min-width:65px}
+    .pval{color:var(--text)}
+
+    /* TOAST */
+    #toast{position:absolute;top:55px;left:50%;transform:translateX(-50%);background:#f97316;color:#fff;padding:6px 14px;border-radius:5px;font-size:11px;font-family:'Space Mono',monospace;z-index:9999;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+    #toast.show{opacity:1}
+
+    .leaflet-control-zoom a{background:var(--panel)!important;border-color:var(--border)!important;color:var(--text)!important}
+    .leaflet-control-zoom a:hover{background:var(--panel2)!important}
+    .leaflet-control-scale-line{background:rgba(19,25,41,.8)!important;border-color:var(--border)!important;color:var(--muted)!important}
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="hdr-left">
+    <div class="logo">🗺</div>
+    <h1>Amsterdam <span>WebGIS</span></h1>
+  </div>
+  <div class="chips">
+    <div class="chip"><div class="cdot" style="background:#f97316"></div>Roads <strong id="hd-road">—</strong></div>
+    <div class="chip"><div class="cdot" style="background:#c084fc"></div>Rail <strong id="hd-rail">—</strong></div>
+    <div class="chip"><div class="cdot" style="background:#3b82f6"></div>Water <strong id="hd-water">—</strong></div>
+    <div class="chip"><div class="cdot" style="background:#4ade80"></div>Land <strong id="hd-land">—</strong></div>
+    <div class="chip">Total <strong id="hd-total">—</strong></div>
+  </div>
+</header>
+
+<div class="main">
+<div id="sidebar">
+<div class="sb-scroll">
+
+  <!-- SEARCH -->
+  <div class="sec">
+    <div class="sec-title">🔍 Search Feature</div>
+    <div class="sw">
+      <input type="text" id="search-input" placeholder="Cari jalan, sungai, taman..." autocomplete="off"/>
+      <span class="si">⌕</span>
+    </div>
+    <div id="sr"></div>
+  </div>
+
+  <!-- ROAD NETWORK -->
+  <div class="sec">
+    <div class="sec-title">🛣 Road Network</div>
+
+    <div class="grp-hdr" onclick="toggleGrp('arterial')">
+      <span class="grp-caret open" id="caret-arterial">▶</span>
+      <span class="grp-lbl">Arterial Roads</span>
+    </div>
+    <div class="sublayers open" id="grp-arterial">
+      <div class="lrow" onclick="toggleLayer('motorway')">
+        <div class="swatch" style="background:#ef4444"></div><span class="lname">Motorway</span>
+        <span class="lcnt" id="cnt-motorway">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-motorway" checked><span class="tsl" style="--ac:#ef4444"></span></label>
+      </div>
+      <div class="lrow" onclick="toggleLayer('primary')">
+        <div class="swatch" style="background:#f97316"></div><span class="lname">Primary</span>
+        <span class="lcnt" id="cnt-primary">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-primary" checked><span class="tsl" style="--ac:#f97316"></span></label>
+      </div>
+      <div class="lrow" onclick="toggleLayer('secondary')">
+        <div class="swatch" style="background:#f59e0b"></div><span class="lname">Secondary</span>
+        <span class="lcnt" id="cnt-secondary">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-secondary" checked><span class="tsl" style="--ac:#f59e0b"></span></label>
+      </div>
+      <div class="lrow" onclick="toggleLayer('tertiary')">
+        <div class="swatch" style="background:#eab308"></div><span class="lname">Tertiary</span>
+        <span class="lcnt" id="cnt-tertiary">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-tertiary" checked><span class="tsl" style="--ac:#eab308"></span></label>
+      </div>
+    </div>
+
+    <div class="grp-hdr" onclick="toggleGrp('local')">
+      <span class="grp-caret open" id="caret-local">▶</span>
+      <span class="grp-lbl">Local Roads</span>
+    </div>
+    <div class="sublayers open" id="grp-local">
+      <div class="lrow" onclick="toggleLayer('residential')">
+        <div class="swatch" style="background:#84cc16"></div><span class="lname">Residential</span>
+        <span class="lcnt" id="cnt-residential">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-residential" checked><span class="tsl" style="--ac:#84cc16"></span></label>
+      </div>
+      <div class="lrow" onclick="toggleLayer('service')">
+        <div class="swatch" style="background:#a3e635"></div><span class="lname">Service Road</span>
+        <span class="lcnt" id="cnt-service">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-service" checked><span class="tsl" style="--ac:#a3e635"></span></label>
+      </div>
+      <div class="lrow" onclick="toggleLayer('living_street')">
+        <div class="swatch" style="background:#bef264"></div><span class="lname">Living Street</span>
+        <span class="lcnt" id="cnt-living_street">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-living_street" checked><span class="tsl" style="--ac:#bef264"></span></label>
+      </div>
+      <div class="lrow" onclick="toggleLayer('busway')">
+        <div class="swatch" style="background:#a78bfa"></div><span class="lname">Bus Lane</span>
+        <span class="lcnt" id="cnt-busway">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-busway" checked><span class="tsl" style="--ac:#a78bfa"></span></label>
+      </div>
+    </div>
+
+    <div class="grp-hdr" onclick="toggleGrp('active')">
+      <span class="grp-caret open" id="caret-active">▶</span>
+      <span class="grp-lbl">Active Mobility</span>
+    </div>
+    <div class="sublayers open" id="grp-active">
+      <div class="lrow" onclick="toggleLayer('footway')">
+        <div class="swatch" style="background:#4ade80"></div><span class="lname">Footway</span>
+        <span class="lcnt" id="cnt-footway">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-footway" checked><span class="tsl" style="--ac:#4ade80"></span></label>
+      </div>
+      <div class="lrow" onclick="toggleLayer('cycleway')">
+        <div class="swatch" style="background:#34d399"></div><span class="lname">Cycleway</span>
+        <span class="lcnt" id="cnt-cycleway">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-cycleway" checked><span class="tsl" style="--ac:#34d399"></span></label>
+      </div>
+      <div class="lrow" onclick="toggleLayer('path')">
+        <div class="swatch" style="background:#2dd4bf"></div><span class="lname">Path / Track</span>
+        <span class="lcnt" id="cnt-path">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-path" checked><span class="tsl" style="--ac:#2dd4bf"></span></label>
+      </div>
+      <div class="lrow" onclick="toggleLayer('pedestrian')">
+        <div class="swatch" style="background:#22d3ee"></div><span class="lname">Pedestrian</span>
+        <span class="lcnt" id="cnt-pedestrian">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-pedestrian" checked><span class="tsl" style="--ac:#22d3ee"></span></label>
+      </div>
+      <div class="lrow" onclick="toggleLayer('steps')">
+        <div class="swatch" style="background:#06b6d4"></div><span class="lname">Steps</span>
+        <span class="lcnt" id="cnt-steps">—</span>
+        <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-steps" checked><span class="tsl" style="--ac:#06b6d4"></span></label>
+      </div>
+    </div>
+  </div>
+
+  <!-- RAILWAY -->
+  <div class="sec">
+    <div class="sec-title">🚆 Railway</div>
+    <div class="lrow" onclick="toggleLayer('rail')">
+      <div class="swatch" style="background:#c084fc;border-radius:0"></div><span class="lname">Rail</span>
+      <span class="lcnt" id="cnt-rail">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-rail" checked><span class="tsl" style="--ac:#c084fc"></span></label>
+    </div>
+    <div class="lrow" onclick="toggleLayer('tram')">
+      <div class="swatch" style="background:#f0abfc;border-radius:0"></div><span class="lname">Tram</span>
+      <span class="lcnt" id="cnt-tram">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-tram" checked><span class="tsl" style="--ac:#f0abfc"></span></label>
+    </div>
+    <div class="lrow" onclick="toggleLayer('subway')">
+      <div class="swatch" style="background:#e879f9;border-radius:0"></div><span class="lname">Subway / Metro</span>
+      <span class="lcnt" id="cnt-subway">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-subway" checked><span class="tsl" style="--ac:#e879f9"></span></label>
+    </div>
+  </div>
+
+  <!-- WATERWAY -->
+  <div class="sec">
+    <div class="sec-title">💧 Waterway</div>
+    <div class="lrow" onclick="toggleLayer('river')">
+      <div class="swatch" style="background:#1d4ed8;border-radius:0"></div><span class="lname">River</span>
+      <span class="lcnt" id="cnt-river">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-river" checked><span class="tsl" style="--ac:#1d4ed8"></span></label>
+    </div>
+    <div class="lrow" onclick="toggleLayer('canal')">
+      <div class="swatch" style="background:#2563eb;border-radius:0"></div><span class="lname">Canal</span>
+      <span class="lcnt" id="cnt-canal">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-canal" checked><span class="tsl" style="--ac:#2563eb"></span></label>
+    </div>
+    <div class="lrow" onclick="toggleLayer('stream')">
+      <div class="swatch" style="background:#3b82f6;border-radius:0"></div><span class="lname">Stream</span>
+      <span class="lcnt" id="cnt-stream">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-stream" checked><span class="tsl" style="--ac:#3b82f6"></span></label>
+    </div>
+    <div class="lrow" onclick="toggleLayer('ditch')">
+      <div class="swatch" style="background:#60a5fa;border-radius:0"></div><span class="lname">Ditch</span>
+      <span class="lcnt" id="cnt-ditch">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-ditch" checked><span class="tsl" style="--ac:#60a5fa"></span></label>
+    </div>
+    <div class="lrow" onclick="toggleLayer('drain')">
+      <div class="swatch" style="background:#93c5fd;border-radius:0"></div><span class="lname">Drain</span>
+      <span class="lcnt" id="cnt-drain">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-drain" checked><span class="tsl" style="--ac:#93c5fd"></span></label>
+    </div>
+  </div>
+
+  <!-- LAND USE -->
+  <div class="sec">
+    <div class="sec-title">🏙 Land Use &amp; Amenity</div>
+    <div class="lrow" onclick="toggleLayer('landuse_residential')">
+      <div class="swatch" style="background:#fb7185"></div><span class="lname">Residential Area</span>
+      <span class="lcnt" id="cnt-landuse_residential">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-landuse_residential" checked><span class="tsl" style="--ac:#fb7185"></span></label>
+    </div>
+    <div class="lrow" onclick="toggleLayer('park')">
+      <div class="swatch" style="background:#4ade80"></div><span class="lname">Park</span>
+      <span class="lcnt" id="cnt-park">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-park" checked><span class="tsl" style="--ac:#4ade80"></span></label>
+    </div>
+    <div class="lrow" onclick="toggleLayer('grass_area')">
+      <div class="swatch" style="background:#86efac"></div><span class="lname">Grassland</span>
+      <span class="lcnt" id="cnt-grass_area">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-grass_area" checked><span class="tsl" style="--ac:#86efac"></span></label>
+    </div>
+    <div class="lrow" onclick="toggleLayer('forest')">
+      <div class="swatch" style="background:#166534"></div><span class="lname">Forest</span>
+      <span class="lcnt" id="cnt-forest">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-forest" checked><span class="tsl" style="--ac:#166534"></span></label>
+    </div>
+    <div class="lrow" onclick="toggleLayer('amenity')">
+      <div class="swatch" style="background:#fbbf24"></div><span class="lname">Amenity / POI</span>
+      <span class="lcnt" id="cnt-amenity">—</span>
+      <label class="tog" onclick="event.stopPropagation()"><input type="checkbox" id="chk-amenity" checked><span class="tsl" style="--ac:#fbbf24"></span></label>
+    </div>
+  </div>
+
+  <!-- BASEMAP -->
+  <div class="sec">
+    <div class="sec-title">🗺 Basemap</div>
+    <div class="bm-grid">
+      <button class="bm-btn active" data-id="dark" onclick="switchBM(this)"><span class="bm-icon">🌑</span>Dark</button>
+      <button class="bm-btn" data-id="osm"  onclick="switchBM(this)"><span class="bm-icon">🌍</span>OSM</button>
+      <button class="bm-btn" data-id="sat"  onclick="switchBM(this)"><span class="bm-icon">🛰</span>Satellite</button>
+      <button class="bm-btn" data-id="topo" onclick="switchBM(this)"><span class="bm-icon">🏔</span>Topo</button>
+    </div>
+  </div>
+
+</div><!-- /sb-scroll -->
+
+<!-- INFO PANEL -->
+<div id="info-panel">
+  <div class="info-title">// Feature Info</div>
+  <div class="iempty" id="iempty">Klik fitur di peta untuk<br/>melihat atributnya</div>
+  <div id="icontent"></div>
+</div>
+</div><!-- /sidebar -->
+
+<!-- MAP -->
+<div id="map">
+  <button id="sb-toggle" onclick="toggleSB()">☰</button>
+  <div id="coords">Lat: — | Lon: —</div>
+  <div id="toast"></div>
+  <div id="loading">
+    <div class="spin"></div>
+    <div class="ltitle">Memuat data Amsterdam...</div>
+    <div class="prog"><div class="prog-fill" id="pf"></div></div>
+    <div class="lsub" id="lsub">Menyiapkan 207.449 fitur dari HOT Export</div>
+  </div>
+</div>
+</div><!-- /main -->
+
+<script>
+// ═══════════════════════════════════════
+//  MAP
+// ═══════════════════════════════════════
+const map = L.map('map',{center:[52.370,4.895],zoom:12,zoomControl:false,preferCanvas:true});
+L.control.zoom({position:'topright'}).addTo(map);
+L.control.scale({position:'bottomleft',imperial:false}).addTo(map);
+map.on('mousemove',e=>{
+  document.getElementById('coords').textContent=`Lat: ${e.latlng.lat.toFixed(5)}  |  Lon: ${e.latlng.lng.toFixed(5)}`;
+});
+
+// ═══════════════════════════════════════
+//  BASEMAPS
+// ═══════════════════════════════════════
+const BM={
+  dark:L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'© CartoDB',maxZoom:19}),
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OSM',maxZoom:19}),
+  sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri',maxZoom:18}),
+  topo:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{attribution:'© OpenTopoMap',maxZoom:17})
+};
+BM.dark.addTo(map);
+let curBM='dark';
+function switchBM(btn){
+  const id=btn.dataset.id;
+  if(id===curBM)return;
+  map.removeLayer(BM[curBM]);
+  BM[id].addTo(map).bringToBack();
+  curBM=id;
+  document.querySelectorAll('.bm-btn').forEach(b=>b.classList.toggle('active',b===btn));
+}
+
+// ═══════════════════════════════════════
+//  LAYER CONFIG
+// ═══════════════════════════════════════
+const LD={
+  // Road — Arterial
+  motorway:      {color:'#ef4444',weight:3,   isLine:true, label:'Motorway',        dashArray:null},
+  primary:       {color:'#f97316',weight:2.5, isLine:true, label:'Primary Road',    dashArray:null},
+  secondary:     {color:'#f59e0b',weight:2,   isLine:true, label:'Secondary Road',  dashArray:null},
+  tertiary:      {color:'#eab308',weight:1.5, isLine:true, label:'Tertiary Road',   dashArray:null},
+  // Road — Local
+  residential:   {color:'#84cc16',weight:1.5, isLine:true, label:'Residential Road',dashArray:null},
+  service:       {color:'#a3e635',weight:1,   isLine:true, label:'Service Road',    dashArray:null},
+  living_street: {color:'#bef264',weight:1,   isLine:true, label:'Living Street',   dashArray:null},
+  busway:        {color:'#a78bfa',weight:1.5, isLine:true, label:'Bus Lane',        dashArray:null},
+  // Road — Active
+  footway:       {color:'#4ade80',weight:1,   isLine:true, label:'Footway',         dashArray:null},
+  cycleway:      {color:'#34d399',weight:1.5, isLine:true, label:'Cycleway',        dashArray:null},
+  path:          {color:'#2dd4bf',weight:1,   isLine:true, label:'Path / Track',    dashArray:'4,3'},
+  pedestrian:    {color:'#22d3ee',weight:1.5, isLine:true, label:'Pedestrian Zone', dashArray:null},
+  steps:         {color:'#06b6d4',weight:1,   isLine:true, label:'Steps',           dashArray:'2,3'},
+  // Railway
+  rail:          {color:'#c084fc',weight:2,   isLine:true, label:'Rail',    dashArray:'10,4'},
+  tram:          {color:'#f0abfc',weight:1.5, isLine:true, label:'Tram',    dashArray:'6,3'},
+  subway:        {color:'#e879f9',weight:2.5, isLine:true, label:'Subway',  dashArray:'12,5'},
+  // Water
+  river:         {color:'#1d4ed8',weight:3,   isLine:true, label:'River',   dashArray:null},
+  canal:         {color:'#2563eb',weight:2.5, isLine:true, label:'Canal',   dashArray:null},
+  stream:        {color:'#3b82f6',weight:1.5, isLine:true, label:'Stream',  dashArray:null},
+  ditch:         {color:'#60a5fa',weight:1,   isLine:true, label:'Ditch',   dashArray:null},
+  drain:         {color:'#93c5fd',weight:1,   isLine:true, label:'Drain',   dashArray:'3,3'},
+  // Area
+  landuse_residential:{color:'#fb7185',fill:'rgba(251,113,133,0.18)',isArea:true,label:'Residential Area'},
+  park:          {color:'#4ade80',fill:'rgba(74,222,128,0.2)',  isArea:true,label:'Park'},
+  grass_area:    {color:'#86efac',fill:'rgba(134,239,172,0.18)',isArea:true,label:'Grassland'},
+  forest:        {color:'#166534',fill:'rgba(22,101,52,0.3)',   isArea:true,label:'Forest'},
+  // POI
+  amenity:       {color:'#fbbf24',isPoint:true,label:'Amenity / POI'},
+};
+
+// Create layer groups
+const LG={};
+Object.entries(LD).forEach(([k,d])=>{
+  LG[k]=d.isPoint
+    ? L.markerClusterGroup({chunkedLoading:true,maxClusterRadius:40})
+    : L.layerGroup();
+  LG[k].addTo(map);
+});
+
+const CNT={};
+Object.keys(LD).forEach(k=>CNT[k]=0);
+
+let namedFeatures=[];
+
+// ═══════════════════════════════════════
+//  CLASSIFY
+// ═══════════════════════════════════════
+function classify(p){
+  const hw=p.highway, rw=p.railway, ww=p.waterway, lu=p.landuse, le=p.leisure, am=p.amenity;
+
+  if(hw){
+    if(['motorway','motorway_link','trunk','trunk_link'].includes(hw)) return 'motorway';
+    if(['primary','primary_link'].includes(hw))    return 'primary';
+    if(['secondary','secondary_link'].includes(hw)) return 'secondary';
+    if(['tertiary','tertiary_link'].includes(hw))   return 'tertiary';
+    if(['residential','unclassified'].includes(hw)) return 'residential';
+    if(hw==='service')        return 'service';
+    if(hw==='living_street')  return 'living_street';
+    if(hw==='busway')         return 'busway';
+    if(['footway','corridor'].includes(hw)) return 'footway';
+    if(hw==='cycleway')       return 'cycleway';
+    if(['path','track','bridleway'].includes(hw)) return 'path';
+    if(['pedestrian','platform'].includes(hw)) return 'pedestrian';
+    if(hw==='steps') return 'steps';
+    return 'service';
+  }
+  if(rw){
+    if(['rail','narrow_gauge','miniature'].includes(rw)) return 'rail';
+    if(rw==='tram')   return 'tram';
+    if(rw==='subway') return 'subway';
+    return null;
+  }
+  if(ww){
+    if(ww==='river')  return 'river';
+    if(ww==='canal')  return 'canal';
+    if(ww==='stream') return 'stream';
+    if(ww==='ditch')  return 'ditch';
+    if(['drain','dam','weir'].includes(ww)) return 'drain';
+    return 'ditch';
+  }
+  if(lu){
+    if(lu==='residential') return 'landuse_residential';
+    if(['grass','recreation_ground','allotments'].includes(lu)) return 'grass_area';
+    if(['forest','wood'].includes(lu)) return 'forest';
+    return null;
+  }
+  if(le){
+    if(['park','garden','playground'].includes(le)) return 'park';
+    return null;
+  }
+  if(am) return 'amenity';
+  return null;
+}
+
+// ═══════════════════════════════════════
+//  POPUP & INFO
+// ═══════════════════════════════════════
+function getCoords(f){
+  const gt=f.geometry.type, c=f.geometry.coordinates;
+  if(gt==='Point') return [c[1],c[0]];
+  if(gt==='LineString') return [c[0][1],c[0][0]];
+  if(gt==='Polygon') return [c[0][0][1],c[0][0][0]];
+  return null;
+}
+
+function buildPopup(p,key){
+  const d=LD[key]||{color:'#888',label:key};
+  const fields=[
+    ['Nama',p.name],['OSM ID',p.osm_id],['Highway',p.highway],
+    ['Railway',p.railway],['Waterway',p.waterway],['Landuse',p.landuse],
+    ['Leisure',p.leisure],['Amenity',p.amenity],['Surface',p.surface],
+    ['Oneway',p.oneway],['Bridge',p.bridge],['Tunnel',p.tunnel],['Width',p.width],
+  ].filter(([,v])=>v!=null&&v!=='');
+  return `
+    <div class="pcat" style="background:${d.color}22;color:${d.color};border:1px solid ${d.color}55">${d.label}</div>
+    <div class="pname">${p.name||'Tanpa Nama'}</div>
+    ${fields.map(([k,v])=>`<div class="prow"><span class="pkey">${k}</span><span class="pval">${v}</span></div>`).join('')}
+  `;
+}
+
+function showInfo(p,key){
+  document.getElementById('iempty').style.display='none';
+  const all=[
+    ['Nama',p.name],['OSM ID',p.osm_id],['Tipe OSM',p.osm_type],
+    ['Kategori',LD[key]?.label],['Highway',p.highway],['Railway',p.railway],
+    ['Waterway',p.waterway],['Landuse',p.landuse],['Leisure',p.leisure],
+    ['Amenity',p.amenity],['Surface',p.surface],['Smoothness',p.smoothness],
+    ['Width',p.width],['Oneway',p.oneway],['Bridge',p.bridge],
+    ['Tunnel',p.tunnel],['Layer',p.layer],
+  ];
+  document.getElementById('icontent').innerHTML=all.map(([k,v])=>`
+    <div class="irow">
+      <span class="ikey">${k}</span>
+      <span class="ival">${v!=null&&v!==''?v:'—'}</span>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+function toggleSB(){ document.getElementById('sidebar').classList.toggle('collapsed'); }
+
+function toggleGrp(id){
+  document.getElementById('grp-'+id).classList.toggle('open');
+  document.getElementById('caret-'+id).classList.toggle('open');
+}
+
+function toggleLayer(key){
+  const chk=document.getElementById('chk-'+key);
+  if(!chk) return;
+  chk.checked=!chk.checked;
+  chk.checked?map.addLayer(LG[key]):map.removeLayer(LG[key]);
+}
+
+document.querySelectorAll('.tog input').forEach(chk=>{
+  chk.addEventListener('change',function(){
+    const key=this.id.replace('chk-','');
+    this.checked?map.addLayer(LG[key]):map.removeLayer(LG[key]);
+  });
+});
+
+// ═══════════════════════════════════════
+//  UPDATE HEADER COUNTS
+// ═══════════════════════════════════════
+function updateHeader(){
+  const roadKeys=['motorway','primary','secondary','tertiary','residential','service','living_street','busway','footway','cycleway','path','pedestrian','steps'];
+  const railKeys=['rail','tram','subway'];
+  const waterKeys=['river','canal','stream','ditch','drain'];
+  const landKeys=['landuse_residential','park','grass_area','forest','amenity'];
+
+  const sum=keys=>keys.reduce((a,k)=>a+(CNT[k]||0),0);
+  document.getElementById('hd-road').textContent=sum(roadKeys).toLocaleString();
+  document.getElementById('hd-rail').textContent=sum(railKeys).toLocaleString();
+  document.getElementById('hd-water').textContent=sum(waterKeys).toLocaleString();
+  document.getElementById('hd-land').textContent=sum(landKeys).toLocaleString();
+  document.getElementById('hd-total').textContent=Object.values(CNT).reduce((a,b)=>a+b,0).toLocaleString();
+
+  Object.keys(CNT).forEach(k=>{
+    const el=document.getElementById('cnt-'+k);
+    if(el) el.textContent=(CNT[k]||0).toLocaleString();
+  });
+}
+
+// ═══════════════════════════════════════
+//  CHUNK PROCESSOR
+// ═══════════════════════════════════════
+function processChunk(features,start,size,total,done){
+  const end=Math.min(start+size,total);
+  for(let i=start;i<end;i++){
+    const f=features[i];
+    const p=f.properties, gt=f.geometry.type;
+    const key=classify(p);
+    if(!key||!LG[key]) continue;
+    CNT[key]=(CNT[key]||0)+1;
+
+    let lyr;
+    if(gt==='Point'){
+      const col=LD[key]?.color||'#fbbf24';
+      lyr=L.circleMarker([f.geometry.coordinates[1],f.geometry.coordinates[0]],
+        {radius:5,fillColor:col,color:'#000',weight:0.5,fillOpacity:.85});
+    } else if(gt==='LineString'||gt==='MultiLineString'){
+      const d=LD[key]||{color:'#888',weight:1};
+      const s={color:d.color,weight:d.weight,opacity:.8};
+      if(d.dashArray) s.dashArray=d.dashArray;
+      lyr=L.geoJSON(f,{style:()=>s});
+    } else if(gt==='Polygon'||gt==='MultiPolygon'){
+      const d=LD[key]||{color:'#888'};
+      lyr=L.geoJSON(f,{style:()=>({color:d.color,fillColor:d.fill||'transparent',weight:1,fillOpacity:.3,opacity:.7})});
+    }
+
+    if(lyr){
+      lyr.bindPopup(buildPopup(p,key));
+      lyr.on('click',()=>showInfo(p,key));
+      LG[key].addLayer(lyr);
+    }
+    if(p.name) namedFeatures.push({name:p.name,coords:getCoords(f),key,props:p});
+  }
+
+  const pct=Math.round(end/total*100);
+  document.getElementById('pf').style.width=pct+'%';
+  document.getElementById('lsub').textContent=`${end.toLocaleString()} / ${total.toLocaleString()} fitur (${pct}%)`;
+
+  if(end<total){
+    requestAnimationFrame(()=>processChunk(features,end,size,total,done));
+  } else { done(); }
+}
+
+// ═══════════════════════════════════════
+//  FETCH DATA
+// ═══════════════════════════════════════
+fetch('data/amsterdam.geojson')
+  .then(r=>r.json())
+  .then(data=>{
+    const feats=data.features;
+    document.getElementById('lsub').textContent=`${feats.length.toLocaleString()} fitur ditemukan. Mengklasifikasi...`;
+    processChunk(feats,0,3000,feats.length,()=>{
+      updateHeader();
+      document.getElementById('loading').style.display='none';
+      toast('✓ Semua layer berhasil dimuat!');
+    });
+  })
+  .catch(()=>{
+    document.getElementById('lsub').textContent='⚠ Gagal memuat. Cek path file data/Yudha_Amsterdam.geojson';
+    document.querySelector('.spin').style.display='none';
+  });
+
+// ═══════════════════════════════════════
+//  SEARCH
+// ═══════════════════════════════════════
+const sinput=document.getElementById('search-input');
+const sres=document.getElementById('sr');
+
+sinput.addEventListener('input',function(){
+  const q=this.value.trim().toLowerCase();
+  sres.innerHTML='';
+  if(q.length<2) return;
+  const matches=namedFeatures.filter(f=>f.name.toLowerCase().includes(q)).slice(0,12);
+  if(!matches.length){sres.innerHTML='<div class="sri">Tidak ditemukan</div>';return;}
+  matches.forEach(f=>{
+    const el=document.createElement('div');
+    el.className='sri';
+    const col=LD[f.key]?.color||'#888';
+    el.innerHTML=`<span class="stag" style="color:${col}">${LD[f.key]?.label||f.key}</span>${f.name}`;
+    el.onclick=()=>{
+      if(f.coords) map.setView(f.coords,16);
+      showInfo(f.props,f.key);
+      sinput.value=f.name;
+      sres.innerHTML='';
+      toast('📍 '+f.name);
+    };
+    sres.appendChild(el);
+  });
+});
+
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.sw')&&!e.target.closest('#sr')) sres.innerHTML='';
+});
+</script>
+</body>
+</html>
